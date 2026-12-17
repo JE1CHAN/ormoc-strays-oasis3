@@ -1,6 +1,7 @@
 import { useState } from "react";
-import LogoPlaceholder from "./components/logoPlaceholder.jsx";
+import LogoPlaceholder from "./components/LogoPlaceholder.jsx";
 import LoginView from "./components/LoginView";
+import AdminPortal from "./components/AdminPortal";
 
 const INITIAL_EVENTS = [
   {
@@ -138,7 +139,7 @@ function StatusIcon({ category }) {
 
 export default function App() {
   const [view, setView] = useState("login"); // "login" | "register" | "volunteer" | "admin"
-  const [adminTab, setAdminTab] = useState("dashboard");
+  const [, setAdminTab] = useState("dashboard");
   const [volunteerTab, setVolunteerTab] = useState("dashboard");
 
   // Register state
@@ -158,8 +159,6 @@ export default function App() {
 
   // Shared preview state
   const [events, setEvents] = useState(INITIAL_EVENTS);
-  const [searchVolunteer, setSearchVolunteer] = useState("");
-  const [scheduleDate, setScheduleDate] = useState("");
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
@@ -223,31 +222,26 @@ export default function App() {
     }
   };
 
-  const handleAddSampleEvent = () => {
-    const nextId = events.length + 1;
-    const newTitle = `Community Stray Drive #${nextId}`;
-    setEvents((prev) => [
-      ...prev,
-      {
-        id: nextId,
-        title: newTitle,
-        activityType: "Outreach",
-        location: "Ormoc City Plaza",
-        status: "Published",
-        slots: "Dec 27, 2026 • 08:00–11:00 AM • 12 of 12 spots open",
-      },
-    ]);
+  const handleCreateEvent = (newEvent) => {
+    const nextId = events.length ? Math.max(...events.map((e) => e.id)) + 1 : 1;
+    setEvents((prev) => [...prev, { id: nextId, ...newEvent }]);
     setNotifications((prev) => [
       {
         id: `n-${Date.now()}`,
         category: "upcoming_event",
         title: "Upcoming Event Published",
-        message: `${newTitle} at Ormoc City Plaza is now open for slot sign-ups.`,
+        message: `${newEvent.title} at ${newEvent.location} (${newEvent.slots}) is now open for slot sign-ups.`,
         timeLabel: "Just now",
         isRead: false,
       },
       ...prev,
     ]);
+  };
+
+  const handleUpdateEvent = (id, updatedFields) => {
+    setEvents((prev) =>
+      prev.map((ev) => (ev.id === id ? { ...ev, ...updatedFields } : ev))
+    );
   };
 
   const handleDeleteEvent = (id) => {
@@ -262,6 +256,19 @@ export default function App() {
           setRegStatus({ type: "", text: "" });
           setView("register");
         }}
+      />
+    );
+  }
+
+  if (view === "admin") {
+    return (
+      <AdminPortal
+        events={events}
+        onCreateEvent={handleCreateEvent}
+        onUpdateEvent={handleUpdateEvent}
+        onDeleteEvent={handleDeleteEvent}
+        onLogout={() => setView("login")}
+        onDecisionNotify={(notif) => setNotifications((prev) => [notif, ...prev])}
       />
     );
   }
@@ -432,7 +439,15 @@ export default function App() {
         <div className="min-h-screen flex bg-white">
           <aside className="w-60 shrink-0 border-r border-oso-primary/20 p-4 flex flex-col justify-between bg-white">
             <div>
-              <div className="flex justify-center pb-4 mb-4 border-b border-oso-primary/15">
+              <div className="flex flex-col items-start gap-2.5 pb-4 mb-4 border-b border-oso-primary/15">
+                <div className="text-left leading-tight">
+                  <p className="text-sm font-bold tracking-tight text-oso-primary">
+                    Ormoc Strays Oasis
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-500">
+                    Volunteer Management System
+                  </p>
+                </div>
                 <LogoPlaceholder size="sm" showLabel={false} />
               </div>
 
@@ -690,7 +705,7 @@ export default function App() {
                               {item.title}
                             </h2>
                             <span className="text-xs text-slate-600">
-                              • {item.isRead ? "Read" : "Unread"}
+                              - {item.isRead ? "Read" : "Unread"}
                             </span>
                           </div>
                           <p className="mt-1 text-sm text-slate-700">
@@ -711,203 +726,6 @@ export default function App() {
                           Mark read
                         </button>
                       )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </main>
-        </div>
-      )}
-
-      {/* ADMIN PORTAL WITH SIDEBAR */}
-      {view === "admin" && (
-        <div className="min-h-screen flex bg-white">
-          <aside className="w-60 shrink-0 border-r border-oso-primary/20 p-4 flex flex-col justify-between bg-white">
-            <div>
-              <div className="flex justify-center pb-4 mb-4 border-b border-oso-primary/15">
-                <LogoPlaceholder size="sm" showLabel={false} />
-              </div>
-
-              <nav aria-label="Admin navigation" className="space-y-1">
-                {[
-                  ["dashboard", "Dashboard", "dashboard"],
-                  ["volunteers", "Volunteers", "volunteers"],
-                  ["schedule", "Schedule", "schedule"],
-                  ["events", "Events", "events"],
-                ].map(([key, label, icon]) => {
-                  const active = adminTab === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setAdminTab(key)}
-                      className={`w-full flex items-center gap-3 rounded px-3 py-2 text-sm font-medium transition duration-150 cursor-pointer ${
-                        active
-                          ? "bg-oso-accent text-white"
-                          : "text-oso-primary hover:bg-oso-primary/10"
-                      }`}
-                    >
-                      <NavIcon name={icon} active={active} />
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-
-            <div className="pt-4 border-t border-oso-primary/15">
-              <button
-                type="button"
-                onClick={() => setView("login")}
-                className="w-full flex items-center gap-3 rounded px-3 py-2 text-sm font-medium text-oso-primary hover:bg-oso-primary/10 transition duration-150 cursor-pointer"
-              >
-                <NavIcon name="logout" active={false} />
-                <span>Log out</span>
-              </button>
-            </div>
-          </aside>
-
-          <main className="flex-1 p-8 bg-white">
-            <div className="flex items-center justify-between">
-              <h1 className="text-2xl font-bold uppercase tracking-tight text-oso-primary">
-                {adminTab === "dashboard"
-                  ? "Dashboard"
-                  : adminTab === "volunteers"
-                  ? "Volunteers"
-                  : adminTab === "schedule"
-                  ? "Schedule"
-                  : "Events"}
-              </h1>
-              <button
-                type="button"
-                onClick={() => setAdminTab("schedule")}
-                aria-label="View schedule"
-                className="w-9 h-9 rounded border border-oso-primary/30 flex items-center justify-center hover:bg-oso-primary/10 transition duration-150 cursor-pointer"
-              >
-                <NavIcon name="schedule" active={false} />
-              </button>
-            </div>
-
-            {adminTab === "dashboard" && (
-              <div>
-                <h2 className="mt-6 text-xl font-bold text-oso-primary">
-                  Hello, Admin!
-                </h2>
-                <p className="text-sm text-slate-600 mt-1">
-                  Here&apos;s today&apos;s system overview
-                </p>
-
-                <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {[
-                    ["000", "Total Volunteers"],
-                    ["000", "Pending Applications"],
-                    ["000", "Upcoming Events"],
-                  ].map(([count, label]) => (
-                    <div
-                      key={label}
-                      className="rounded border border-oso-primary/30 p-6 bg-white"
-                    >
-                      <div className="text-4xl font-bold text-oso-primary">
-                        {count}
-                      </div>
-                      <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-700">
-                        {label}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {adminTab === "volunteers" && (
-              <div className="mt-6 flex flex-wrap gap-3 max-w-2xl">
-                <input
-                  type="text"
-                  value={searchVolunteer}
-                  onChange={(e) => setSearchVolunteer(e.target.value)}
-                  placeholder="Search volunteer..."
-                  className="flex-1 min-w-56 rounded border border-oso-primary/40 px-3.5 py-2 text-sm focus:outline-none focus:border-oso-accent"
-                />
-                <button
-                  type="button"
-                  className="rounded bg-oso-accent px-6 py-2 text-sm font-semibold text-white hover:bg-oso-accent-dark transition duration-150 cursor-pointer"
-                >
-                  Search
-                </button>
-              </div>
-            )}
-
-            {adminTab === "schedule" && (
-              <div className="mt-4">
-                <p className="text-sm text-slate-600 mb-4">
-                  Check volunteer availability
-                </p>
-                <div className="flex flex-wrap gap-3 max-w-3xl">
-                  <input
-                    type="text"
-                    value={searchVolunteer}
-                    onChange={(e) => setSearchVolunteer(e.target.value)}
-                    placeholder="Search volunteer..."
-                    className="flex-1 min-w-52 rounded border border-oso-primary/40 px-3.5 py-2 text-sm focus:outline-none focus:border-oso-accent"
-                  />
-                  <button
-                    type="button"
-                    className="rounded bg-oso-accent px-6 py-2 text-sm font-semibold text-white hover:bg-oso-accent-dark transition duration-150 cursor-pointer"
-                  >
-                    Search
-                  </button>
-                  <input
-                    type="date"
-                    value={scheduleDate}
-                    onChange={(e) => setScheduleDate(e.target.value)}
-                    aria-label="Filter schedule by date"
-                    className="rounded border border-oso-primary/40 px-3.5 py-2 text-sm text-oso-primary focus:outline-none focus:border-oso-accent"
-                  />
-                </div>
-              </div>
-            )}
-
-            {adminTab === "events" && (
-              <div className="mt-6">
-                <div className="flex justify-end mb-6">
-                  <button
-                    type="button"
-                    onClick={handleAddSampleEvent}
-                    className="rounded bg-oso-accent px-5 py-2 text-sm font-semibold text-white hover:bg-oso-accent-dark transition duration-150 cursor-pointer"
-                  >
-                    + Create Event
-                  </button>
-                </div>
-
-                <div className="space-y-4">
-                  {events.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="rounded border border-oso-primary/30 p-5 flex flex-wrap items-center justify-between gap-4 bg-white"
-                    >
-                      <div>
-                        <h2 className="font-bold text-oso-primary">
-                          {ev.title}
-                        </h2>
-                        <p className="text-sm text-slate-700">{ev.location}</p>
-                        <p className="text-xs text-slate-600 mt-1">{ev.slots}</p>
-                      </div>
-                      <div className="flex gap-3">
-                        <button
-                          type="button"
-                          className="rounded border border-oso-primary px-4 py-1.5 text-sm font-medium text-oso-primary hover:bg-oso-primary/10 transition duration-150 cursor-pointer"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteEvent(ev.id)}
-                          className="rounded border border-red-700 px-4 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 transition duration-150 cursor-pointer"
-                        >
-                          Delete
-                        </button>
-                      </div>
                     </div>
                   ))}
                 </div>
