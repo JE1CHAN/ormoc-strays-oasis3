@@ -1,0 +1,21 @@
+@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@300..700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Quicksand", ui-sans-serif, system-ui, sans-serif;
+  --color-oso-primary: #004BAD;
+  --color-oso-primary-dark: #00357A;
+  --color-oso-accent: #20ABC7;
+  --color-oso-accent-dark: #18889E;
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    font-family: "Quicksand", ui-sans-serif, system-ui, sans-serif;
+  }
+
+  body {
+    @apply bg-white text-slate-900 font-medium antialiased;
+  }
+}
