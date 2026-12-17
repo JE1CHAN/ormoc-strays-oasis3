@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import LogoPlaceholder from "./components/LogoPlaceholder.jsx";
 import LoginView from "./components/LoginView";
 import AdminPortal from "./components/AdminPortal";
@@ -138,9 +139,16 @@ function StatusIcon({ category }) {
 }
 
 export default function App() {
-  const [view, setView] = useState("login"); // "login" | "register" | "volunteer" | "admin"
-  const [, setAdminTab] = useState("dashboard");
-  const [volunteerTab, setVolunteerTab] = useState("dashboard");
+  const navigate = useNavigate();
+const { pathname } = useLocation();
+// "/admin/events" gives view = "admin", tab = "events"
+const [, view, tab = "dashboard"] = pathname.split("/");
+const adminTab = tab;
+const volunteerTab = tab;
+
+const setView = (name) => navigate(`/${name}`);
+const setAdminTab = (name) => navigate(`/admin/${name}`);
+const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
 
   // Register state
   const [regForm, setRegForm] = useState({
@@ -177,6 +185,7 @@ export default function App() {
     const { firstName, lastName, email, contactNumber, password } = regForm;
     const trimmedPhone = contactNumber.trim();
     const digitCount = trimmedPhone.replace(/\D/g, "").length;
+    
 
     if (
       !firstName.trim() ||
@@ -192,7 +201,7 @@ export default function App() {
     if (/[a-zA-Z]/.test(trimmedPhone) || digitCount < 7) {
       setRegStatus({
         type: "error",
-        text: "Contact number cannot contain letters.",
+        text: "Enter a valid contact number (at least 7 digits, no letters).",
       });
       return;
     }
@@ -223,7 +232,7 @@ export default function App() {
   };
 
   const handleCreateEvent = (newEvent) => {
-    const nextId = events.length ? Math.max(...events.map((e) => e.id)) + 1 : 1;
+    const nextId = Math.max(0, ...events.map((ev) => ev.id)) + 1;
     setEvents((prev) => [...prev, { id: nextId, ...newEvent }]);
     setNotifications((prev) => [
       {
@@ -247,6 +256,10 @@ export default function App() {
   const handleDeleteEvent = (id) => {
     setEvents((prev) => prev.filter((ev) => ev.id !== id));
   };
+  
+  if (!["login", "register", "volunteer", "admin"].includes(view)) {
+  return <Navigate to="/login" replace />;
+}
 
   if (view === "login") {
     return (
