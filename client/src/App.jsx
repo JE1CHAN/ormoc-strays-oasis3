@@ -226,8 +226,6 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
       if (nameFromEmail && currentUserName === "Volunteer") {
         setCurrentUserName(nameFromEmail);
       }
-      setView("volunteer");
-      setVolunteerTab("dashboard");
     }
   };
 
