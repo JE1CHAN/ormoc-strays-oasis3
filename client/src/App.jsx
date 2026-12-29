@@ -217,15 +217,23 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     });
   };
 
-  const handleLoginSuccess = (role, email) => {
+  // const handleLoginSuccess = (role, email) => {
+  //   if (role === "admin") {
+  //     setView("admin");
+  //     setAdminTab("dashboard");
+  //   } else {
+  //     const nameFromEmail = email.split("@")[0];
+  //     if (nameFromEmail && currentUserName === "Volunteer") {
+  //       setCurrentUserName(nameFromEmail);
+  //     }
+  //   }
+  // };
+
+  const handleLoginSuccess = (role) => {
     if (role === "admin") {
-      setView("admin");
-      setAdminTab("dashboard");
+      navigate("/admin/dashboard");
     } else {
-      const nameFromEmail = email.split("@")[0];
-      if (nameFromEmail && currentUserName === "Volunteer") {
-        setCurrentUserName(nameFromEmail);
-      }
+      navigate("/volunteer/dashboard");
     }
   };
 
