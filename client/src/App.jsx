@@ -138,6 +138,12 @@ function StatusIcon({ category }) {
   );
 }
 
+// More than 6 characters, with a small letter, a capital letter, a number and a symbol
+const STRONG_PASSWORD =
+  /^(?=.*\p{Ll})(?=.*\p{Lu})(?=.*\d)(?=.*[\p{P}\p{S}]).{7,}$/u;
+const PASSWORD_HINT =
+  "Password must be at least 7 characters, with a capital letter, a small letter, a number, and a symbol.";
+
 export default function App() {
   const navigate = useNavigate();
 const { pathname } = useLocation();
@@ -205,6 +211,11 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
         type: "error",
         text: "Enter a valid contact number (at least 7 digits, no letters).",
       });
+      return;
+    }
+
+    if (!STRONG_PASSWORD.test(password)) {
+      setRegStatus({ type: "error", text: PASSWORD_HINT });
       return;
     }
 
@@ -412,12 +423,16 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
                   <input
                     type="password"
                     placeholder="••••••••••••"
+                    aria-describedby="password-hint"
                     value={regForm.password}
                     onChange={(e) =>
                       setRegForm({ ...regForm, password: e.target.value })
                     }
                     className="w-full rounded border border-oso-primary/40 px-3 py-2 text-sm focus:outline-none focus:border-oso-accent"
                   />
+                  <p id="password-hint" className="mt-1 text-xs text-slate-600">
+                    {PASSWORD_HINT}
+                  </p>
                 </div>
 
                 {regStatus.text && (
