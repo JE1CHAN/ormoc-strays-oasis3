@@ -2,6 +2,7 @@ import { useState } from "react";
 import LogoPlaceholder from "./LogoPlaceholder.jsx";
 
 export default function LoginView({
+  accounts,
   onLoginSuccess,
   onSwitchToRegister,
 }) {
@@ -29,12 +30,23 @@ export default function LoginView({
         return;
       }
       setLoginError("");
-      onLoginSuccess("admin", identifier);
+      onLoginSuccess("admin");
+      return;
+    }
+
+    // Only volunteers who registered can log in
+    const account = accounts.find(
+      (a) => a.email === normalizedId && a.password === password
+    );
+    if (!account) {
+      setLoginError(
+        "Wrong email or password. If you haven't registered yet, sign up first."
+      );
       return;
     }
 
     setLoginError("");
-    onLoginSuccess("volunteer", identifier);
+    onLoginSuccess("volunteer", account);
   };
 
   return (
