@@ -19,8 +19,9 @@ export default function LoginView({
     }
 
     const normalizedId = identifier.toLowerCase();
-    const isAdminLogin =
-      normalizedId === "admin" || normalizedId.includes("admin");
+    // Only the exact username "admin" is the admin account. Don't use includes("admin"):
+    // it blocks volunteers whose email contains "admin", like badmin@example.com.
+    const isAdminLogin = normalizedId === "admin";
 
     if (isAdminLogin) {
       if (password !== "admin123") {
