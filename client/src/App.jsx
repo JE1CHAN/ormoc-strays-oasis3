@@ -159,7 +159,9 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     password: "",
   });
   const [regStatus, setRegStatus] = useState({ type: "", text: "" });
-  const [currentUserName, setCurrentUserName] = useState("Volunteer");
+  // shortcut: accounts live in memory and are lost on refresh, move to the server once MongoDB is set up
+  const [accounts, setAccounts] = useState([]);
+  const [currentVolunteer, setCurrentVolunteer] = useState(null);
 
   // Notifications state
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
@@ -206,7 +208,19 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
       return;
     }
 
-    setCurrentUserName(firstName.trim());
+    const normalizedEmail = email.trim().toLowerCase();
+    if (accounts.some((account) => account.email === normalizedEmail)) {
+      setRegStatus({
+        type: "error",
+        text: "This email is already registered. Log in instead.",
+      });
+      return;
+    }
+
+    setAccounts((prev) => [
+      ...prev,
+      { firstName: firstName.trim(), email: normalizedEmail, password },
+    ]);
     setRegStatus({ type: "success", text: "Signed up! Go to Log-in" });
     setRegForm({
       firstName: "",
@@ -229,10 +243,11 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
   //   }
   // };
 
-  const handleLoginSuccess = (role) => {
+  const handleLoginSuccess = (role, account) => {
     if (role === "admin") {
       navigate("/admin/dashboard");
     } else {
+      setCurrentVolunteer(account);
       navigate("/volunteer/dashboard");
     }
   };
@@ -267,9 +282,15 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
   return <Navigate to="/login" replace />;
 }
 
+  // Opening /volunteer directly must not skip the login
+  if (view === "volunteer" && !currentVolunteer) {
+    return <Navigate to="/login" replace />;
+  }
+
   if (view === "login") {
     return (
       <LoginView
+        accounts={accounts}
         onLoginSuccess={handleLoginSuccess}
         onSwitchToRegister={() => {
           setRegStatus({ type: "", text: "" });
@@ -516,6 +537,7 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
                 type="button"
                 onClick={() => {
                   setNotifPopoverOpen(false);
+                  setCurrentVolunteer(null);
                   setView("login");
                 }}
                 className="w-full flex items-center gap-3 rounded px-3 py-2 text-sm font-medium text-oso-primary hover:bg-oso-primary/10 transition duration-150 cursor-pointer"
@@ -623,7 +645,7 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
             {volunteerTab === "dashboard" && (
               <div>
                 <h2 className="mt-6 text-xl font-bold text-oso-primary">
-                  Hello, {currentUserName}!
+                  Hello, {currentVolunteer.firstName}!
                 </h2>
                 <p className="text-sm text-slate-600 mt-1">
                   Here&apos;s your volunteer overview today
