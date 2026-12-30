@@ -11,6 +11,12 @@ const INITIAL_EVENTS = [
     activityType: "Feeding & Care",
     location: "Brgy. Cogon, Ormoc City",
     status: "Published",
+    // FIX 2 (edit event): real values, so the edit form shows the right date and time
+    date: "2026-12-21",
+    startTime: "08:00",
+    endTime: "11:00",
+    capacity: 10,
+    spotsTaken: 4,
     slots: "Dec 21, 2026 • 08:00–11:00 AM • 6 of 10 spots open",
   },
   {
@@ -19,6 +25,12 @@ const INITIAL_EVENTS = [
     activityType: "Shelter Ops",
     location: "OSO Sanctuary, Ormoc City",
     status: "Published",
+    // FIX 2 (edit event): real values, so the edit form shows the right date and time
+    date: "2026-12-23",
+    startTime: "13:00",
+    endTime: "16:00",
+    capacity: 8,
+    spotsTaken: 2,
     slots: "Dec 23, 2026 • 01:00–04:00 PM • 6 of 8 spots open",
   },
 ];
@@ -168,6 +180,8 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
   // shortcut: accounts live in memory and are lost on refresh, move to the server once MongoDB is set up
   const [accounts, setAccounts] = useState([]);
   const [currentVolunteer, setCurrentVolunteer] = useState(null);
+  // FIX 1 (lock admin page): remembers if the admin has logged in
+  const [isAdmin, setIsAdmin] = useState(false);
 
   // Notifications state
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
@@ -255,6 +269,8 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
   // };
 
   const handleLoginSuccess = (role, account) => {
+    // FIX 1 (lock admin page): only an admin login unlocks /admin
+    setIsAdmin(role === "admin");
     if (role === "admin") {
       navigate("/admin/dashboard");
     } else {
@@ -298,6 +314,11 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     return <Navigate to="/login" replace />;
   }
 
+  // FIX 1 (lock admin page): opening /admin directly goes to the login page
+  if (view === "admin" && !isAdmin) {
+    return <Navigate to="/login" replace />;
+  }
+
   if (view === "login") {
     return (
       <LoginView
@@ -318,7 +339,8 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
         onCreateEvent={handleCreateEvent}
         onUpdateEvent={handleUpdateEvent}
         onDeleteEvent={handleDeleteEvent}
-        onLogout={() => setView("login")}
+        // FIX 1 (lock admin page): logging out locks /admin, and the check above goes to login
+        onLogout={() => setIsAdmin(false)}
         onDecisionNotify={(notif) => setNotifications((prev) => [notif, ...prev])}
       />
     );
