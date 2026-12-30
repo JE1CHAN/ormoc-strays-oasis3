@@ -75,6 +75,24 @@ function StatCardIcon({ type }) {
   }
 }
 
+// FIX 2 (edit event): builds the same text style as the starting events, like
+// "Dec 21, 2026 • 08:00–11:00 AM • 6 of 10 spots open"
+function formatSlots({ date, startTime, endTime, capacity, spotsTaken }) {
+  const day = new Date(`${date}T00:00`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  const [start, end] = [startTime, endTime].map((time) =>
+    new Date(`${date}T${time}`)
+      .toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
+      .split(/\s/)
+  );
+  const from = start[1] === end[1] ? start[0] : start.join(" ");
+  const open = Math.max(0, capacity - spotsTaken);
+  return `${day} • ${from}–${end.join(" ")} • ${open} of ${capacity} spots open`;
+}
+
 export default function AdminPortal({
   events,
   onCreateEvent,
@@ -214,10 +232,11 @@ export default function AdminPortal({
       title: ev.title,
       activityType: ev.activityType,
       location: ev.location,
-      date: ev.date || "2026-12-28",
-      startTime: ev.startTime || "08:00",
-      endTime: ev.endTime || "11:00",
-      capacity: ev.capacity || 10,
+      // FIX 2 (edit event): use the event's own values, not a made-up Dec 28 date
+      date: ev.date,
+      startTime: ev.startTime,
+      endTime: ev.endTime,
+      capacity: ev.capacity,
       status: ev.status || "published",
     });
     setShowEventForm(true);
@@ -237,6 +256,9 @@ export default function AdminPortal({
   }
 
   const cap = Math.max(1, Number(eventForm.capacity) || 1);
+  // FIX 2 (edit event): keep the spots already taken when an event is edited
+  const spotsTaken =
+    events.find((ev) => ev.id === editingEventId)?.spotsTaken ?? 0;
   const payload = {
     title: eventForm.title.trim(),
     activityType: eventForm.activityType.trim(),
@@ -246,7 +268,8 @@ export default function AdminPortal({
     endTime: eventForm.endTime,
     capacity: cap,
     status: eventForm.status,
-    slots: `${eventForm.date} • ${eventForm.startTime}–${eventForm.endTime} • ${cap} spots`,
+    spotsTaken,
+    slots: formatSlots({ ...eventForm, capacity: cap, spotsTaken }),
   };
 
   if (editingEventId !== null) {
