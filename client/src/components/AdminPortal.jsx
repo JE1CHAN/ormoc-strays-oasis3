@@ -158,6 +158,9 @@ export default function AdminPortal({
   // Create / Edit Event modal-like panel state
   const [showEventForm, setShowEventForm] = useState(false);
   const [editingEventId, setEditingEventId] = useState(null);
+  // FIX 3 (safer event actions): form error text, and the event waiting for delete confirmation
+  const [eventError, setEventError] = useState("");
+  const [deletingEventId, setDeletingEventId] = useState(null);
   const [eventForm, setEventForm] = useState({
     title: "",
     activityType: "Feeding & Care",
@@ -213,6 +216,7 @@ export default function AdminPortal({
 
   const openCreateEvent = () => {
   setEditingEventId(null);
+  setEventError("");
   setEventForm({
     title: "",
     activityType: "",
@@ -228,6 +232,7 @@ export default function AdminPortal({
 
   const openEditEvent = (ev) => {
     setEditingEventId(ev.id);
+    setEventError("");
     setEventForm({
       title: ev.title,
       activityType: ev.activityType,
@@ -252,6 +257,21 @@ export default function AdminPortal({
     !eventForm.startTime ||
     !eventForm.endTime
   ) {
+    return;
+  }
+
+  // FIX 3 (safer event actions): stop events that end before they start
+  if (eventForm.endTime <= eventForm.startTime) {
+    setEventError("End time must be later than the start time.");
+    return;
+  }
+
+  // FIX 3 (safer event actions): stop past dates, but an old event can still
+  // be edited if its date stays the same
+  const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
+  const oldDate = events.find((ev) => ev.id === editingEventId)?.date;
+  if (eventForm.date < today && eventForm.date !== oldDate) {
+    setEventError("Event date can't be in the past.");
     return;
   }
 
@@ -771,6 +791,13 @@ export default function AdminPortal({
                       </div>
                     </div>
 
+                    {/* FIX 3 (safer event actions): shows why the event was not saved */}
+                    {eventError && (
+                      <p role="alert" className="text-sm font-medium text-red-700">
+                        {eventError}
+                      </p>
+                    )}
+
                     <div className="flex justify-end gap-3 pt-3">
                       <button
                         type="button"
@@ -810,20 +837,45 @@ export default function AdminPortal({
                     <p className="text-sm text-slate-600 mt-1">{ev.slots}</p>
                   </div>
                   <div className="flex gap-3">
-                    <button
-                      type="button"
-                      onClick={() => openEditEvent(ev)}
-                      className="rounded border border-oso-primary px-5 py-2 text-base font-semibold text-oso-primary hover:bg-oso-primary/10 transition duration-150 cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteEvent(ev.id)}
-                      className="rounded border border-red-700 px-5 py-2 text-base font-semibold text-red-700 hover:bg-red-50 transition duration-150 cursor-pointer"
-                    >
-                      Delete
-                    </button>
+                    {/* FIX 3 (safer event actions): Delete now asks for confirmation first */}
+                    {deletingEventId === ev.id ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteEvent(ev.id);
+                            setDeletingEventId(null);
+                          }}
+                          className="rounded bg-red-700 px-5 py-2 text-base font-semibold text-white hover:bg-red-800 transition duration-150 cursor-pointer"
+                        >
+                          Confirm Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingEventId(null)}
+                          className="rounded border border-slate-400 px-5 py-2 text-base font-semibold text-slate-700 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditEvent(ev)}
+                          className="rounded border border-oso-primary px-5 py-2 text-base font-semibold text-oso-primary hover:bg-oso-primary/10 transition duration-150 cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingEventId(ev.id)}
+                          className="rounded border border-red-700 px-5 py-2 text-base font-semibold text-red-700 hover:bg-red-50 transition duration-150 cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}
