@@ -26,7 +26,8 @@ export default function LoginView({
 
     if (isAdminLogin) {
       if (password !== "admin123") {
-        setLoginError("Invalid admin credentials. Use admin / admin123.");
+        // FIX 1 (lock admin page): the error no longer shows the admin password
+        setLoginError("Wrong username or password.");
         return;
       }
       setLoginError("");
