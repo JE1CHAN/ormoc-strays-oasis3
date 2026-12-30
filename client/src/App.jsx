@@ -168,6 +168,8 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
   // shortcut: accounts live in memory and are lost on refresh, move to the server once MongoDB is set up
   const [accounts, setAccounts] = useState([]);
   const [currentVolunteer, setCurrentVolunteer] = useState(null);
+  // FIX 1 (lock admin page): remembers if the admin has logged in
+  const [isAdmin, setIsAdmin] = useState(false);
 
   // Notifications state
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
@@ -255,6 +257,8 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
   // };
 
   const handleLoginSuccess = (role, account) => {
+    // FIX 1 (lock admin page): only an admin login unlocks /admin
+    setIsAdmin(role === "admin");
     if (role === "admin") {
       navigate("/admin/dashboard");
     } else {
@@ -298,6 +302,11 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     return <Navigate to="/login" replace />;
   }
 
+  // FIX 1 (lock admin page): opening /admin directly goes to the login page
+  if (view === "admin" && !isAdmin) {
+    return <Navigate to="/login" replace />;
+  }
+
   if (view === "login") {
     return (
       <LoginView
@@ -318,7 +327,8 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
         onCreateEvent={handleCreateEvent}
         onUpdateEvent={handleUpdateEvent}
         onDeleteEvent={handleDeleteEvent}
-        onLogout={() => setView("login")}
+        // FIX 1 (lock admin page): logging out locks /admin, and the check above goes to login
+        onLogout={() => setIsAdmin(false)}
         onDecisionNotify={(notif) => setNotifications((prev) => [notif, ...prev])}
       />
     );
