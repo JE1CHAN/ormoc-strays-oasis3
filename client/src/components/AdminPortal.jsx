@@ -303,12 +303,8 @@ export default function AdminPortal({
 
   const filteredVolunteers = volunteers.filter((v) => {
     const q = volunteerSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      v.name.toLowerCase().includes(q) ||
-      v.email.toLowerCase().includes(q) ||
-      v.contactNumber.toLowerCase().includes(q)
-    );
+    // FIX (volunteer search): match names only, not emails or phone numbers
+    return v.name.toLowerCase().includes(q);
   });
 
   const filteredScheduleSignUps = signUps.filter((s) => {
@@ -530,7 +526,7 @@ export default function AdminPortal({
                 type="text"
                 value={volunteerSearch}
                 onChange={(e) => setVolunteerSearch(e.target.value)}
-                placeholder="Search volunteer by name, email, or phone..."
+                placeholder="Search volunteer by name..."
                 className="flex-1 min-w-56 rounded border border-oso-primary/40 px-4 py-2.5 text-base focus:outline-none focus:border-oso-accent"
               />
               <button
