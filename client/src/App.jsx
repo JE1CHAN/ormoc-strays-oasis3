@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import LogoPlaceholder from "./components/LogoPlaceholder.jsx";
 import LoginView from "./components/LoginView";
 import AdminPortal from "./components/AdminPortal";
+import { post } from "./api";
 
 const INITIAL_EVENTS = [
   {
@@ -177,8 +178,6 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     password: "",
   });
   const [regStatus, setRegStatus] = useState({ type: "", text: "" });
-  // shortcut: accounts live in memory and are lost on refresh, move to the server once MongoDB is set up
-  const [accounts, setAccounts] = useState([]);
   const [currentVolunteer, setCurrentVolunteer] = useState(null);
   // FIX 1 (lock admin page): remembers if the admin has logged in
   const [isAdmin, setIsAdmin] = useState(false);
@@ -202,7 +201,7 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
   };
 
-  const handleRegisterSubmit = (e) => {
+  const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     const { firstName, lastName, email, contactNumber, password } = regForm;
     const trimmedPhone = contactNumber.trim();
@@ -233,19 +232,13 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
       return;
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    if (accounts.some((account) => account.email === normalizedEmail)) {
-      setRegStatus({
-        type: "error",
-        text: "This email is already registered. Log in instead.",
-      });
+    // DATABASE: the server saves the account in MongoDB and refuses a used email
+    const { error } = await post("register", regForm);
+    if (error) {
+      setRegStatus({ type: "error", text: error });
       return;
     }
 
-    setAccounts((prev) => [
-      ...prev,
-      { firstName: firstName.trim(), email: normalizedEmail, password },
-    ]);
     setRegStatus({ type: "success", text: "Signed up! Go to Log-in" });
     setRegForm({
       firstName: "",
@@ -322,7 +315,6 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
   if (view === "login") {
     return (
       <LoginView
-        accounts={accounts}
         onLoginSuccess={handleLoginSuccess}
         onSwitchToRegister={() => {
           setRegStatus({ type: "", text: "" });

@@ -1,15 +1,15 @@
 import { useState } from "react";
 import LogoPlaceholder from "./LogoPlaceholder.jsx";
+import { post } from "../api";
 
 export default function LoginView({
-  accounts,
   onLoginSuccess,
   onSwitchToRegister,
 }) {
   const [loginForm, setLoginForm] = useState({ email: "", password: "" });
   const [loginError, setLoginError] = useState("");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const identifier = loginForm.email.trim();
     const password = loginForm.password;
@@ -35,14 +35,10 @@ export default function LoginView({
       return;
     }
 
-    // Only volunteers who registered can log in
-    const account = accounts.find(
-      (a) => a.email === normalizedId && a.password === password
-    );
-    if (!account) {
-      setLoginError(
-        "Wrong email or password. If you haven't registered yet, sign up first."
-      );
+    // DATABASE: only volunteers saved in MongoDB can log in
+    const account = await post("login", { email: normalizedId, password });
+    if (account.error) {
+      setLoginError(account.error);
       return;
     }
 
