@@ -4,37 +4,10 @@ import LogoPlaceholder from "./components/LogoPlaceholder.jsx";
 import LoginView from "./components/LoginView";
 import AdminPortal from "./components/AdminPortal";
 import { api } from "./api";
-import { formatSlots } from "./formatSlots";
+import { formatSlots, formatWhen } from "./formatSlots";
 
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: "n1",
-    category: "approved",
-    title: "Sign-Up Approved",
-    message:
-      "Your slot for Ormoc Stray Feeding & Deworming (Dec 21, 2026 • 08:00–11:00 AM) has been approved.",
-    timeLabel: "10 mins ago",
-    isRead: false,
-  },
-  {
-    id: "n2",
-    category: "rejected",
-    title: "Sign-Up Rejected",
-    message:
-      "Your request for Shelter Cleanup & Bathing Day (Dec 23, 2026) was rejected. Reason: Requested time slot reached maximum volunteer capacity.",
-    timeLabel: "1 hour ago",
-    isRead: false,
-  },
-  {
-    id: "n3",
-    category: "upcoming_event",
-    title: "Upcoming Event Published",
-    message:
-      "New activity open: Community Stray Drive #3 at Ormoc City Plaza on Dec 27, 2026 (08:00–11:00 AM).",
-    timeLabel: "Today",
-    isRead: false,
-  },
-];
+const formatTime = (createdAt) =>
+  new Date(createdAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 
 function NavIcon({ name, active = false }) {
   const stroke = active ? "stroke-white" : "stroke-oso-primary";
@@ -153,12 +126,14 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
   const [user, setUser] = useState(undefined);
 
   // Notifications state
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState([]);
   const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
 
   // DATABASE: loaded from MongoDB
   const [events, setEvents] = useState([]);
   const [volunteers, setVolunteers] = useState([]);
+  const [signUps, setSignUps] = useState([]);
+  const [requestingId, setRequestingId] = useState(null);
   const [loadError, setLoadError] = useState("");
   const role = user?.role;
 
@@ -167,33 +142,46 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     api("GET", "me").then((me) => setUser(me.role ? me : null));
   }, []);
 
-  const loadEvents = async () => {
-    const list = await api("GET", "events");
-    setLoadError(list.error ?? "");
-    if (!list.error) setEvents(list);
+  const loadAll = async () => {
+    const isAdmin = role === "admin";
+    const lists = await Promise.all([
+      api("GET", "events"),
+      api("GET", "signups"),
+      api("GET", isAdmin ? "volunteers" : "notifications"),
+    ]);
+    const error = lists.find((list) => list.error)?.error ?? "";
+    setLoadError(error);
+    if (error) return;
+    setEvents(lists[0]);
+    setSignUps(lists[1]);
+    (isAdmin ? setVolunteers : setNotifications)(lists[2]);
   };
 
   // DATABASE: load the newest data after login and whenever another tab is opened
   useEffect(() => {
-    if (!role) return;
-    loadEvents();
-    if (role === "admin") {
-      api("GET", "volunteers").then((list) => {
-        if (!list.error) setVolunteers(list);
-      });
-    }
+    if (role) loadAll();
   }, [role, tab]);
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
-
-  const markAsRead = (id) => {
-    setNotifications((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, isRead: true } : item))
-    );
+  // DATABASE: saves a change to MongoDB, then loads the lists again.
+  // Returns an error message if it failed
+  const save = async (method, path, body) => {
+    const { error } = await api(method, path, body);
+    await loadAll();
+    return error;
   };
 
-  const markAllAsRead = () => {
-    setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
+  const upcomingCount = events.filter((ev) => ev.date >= today).length;
+
+  const markAsRead = (id) => save("POST", "notifications/read", { id });
+  const markAllAsRead = () => save("POST", "notifications/read", {});
+
+  const handleSelectSlot = async (id) => {
+    setRequestingId(id);
+    const error = await save("POST", `events/${id}/signups`);
+    setRequestingId(null);
+    if (error) window.alert(error);
   };
 
   const handleRegisterSubmit = async (e) => {
@@ -253,37 +241,16 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     setUser(null);
     setEvents([]);
     setVolunteers([]);
+    setSignUps([]);
+    setNotifications([]);
   };
 
-  // DATABASE: these save to MongoDB, then load the list again. They return an error
-  // message if it failed
-  const handleCreateEvent = async (newEvent) => {
-    const { error } = await api("POST", "events", newEvent);
-    if (error) return error;
-    await loadEvents();
-    setNotifications((prev) => [
-      {
-        id: `n-${Date.now()}`,
-        category: "upcoming_event",
-        title: "Upcoming Event Published",
-        message: `${newEvent.title} at ${newEvent.location} (${formatSlots({ ...newEvent, spotsTaken: 0 })}) is now open for slot sign-ups.`,
-        timeLabel: "Just now",
-        isRead: false,
-      },
-      ...prev,
-    ]);
-  };
-
-  const handleUpdateEvent = async (id, updatedFields) => {
-    const { error } = await api("PUT", `events/${id}`, updatedFields);
-    if (error) return error;
-    await loadEvents();
-  };
-
-  const handleDeleteEvent = async (id) => {
-    const { error } = await api("DELETE", `events/${id}`);
-    if (error) return error;
-    await loadEvents();
+  // What an event card shows instead of the "Select Slot" button, if anything
+  const requestStatus = (ev) => {
+    const mine = signUps.find((s) => s.eventId === ev.id);
+    if (mine) return mine.status;
+    if (ev.date < today) return "Ended";
+    return ev.spotsTaken >= ev.capacity ? "Full" : "";
   };
 
   // Wait for the server's answer, so a refresh doesn't flash the login page
@@ -328,12 +295,13 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
         events={events}
         volunteers={volunteers}
         loadError={loadError}
-        onCreateEvent={handleCreateEvent}
-        onUpdateEvent={handleUpdateEvent}
-        onDeleteEvent={handleDeleteEvent}
+        signUps={signUps}
+        onCreateEvent={(event) => save("POST", "events", event)}
+        onUpdateEvent={(id, event) => save("PUT", `events/${id}`, event)}
+        onDeleteEvent={(id) => save("DELETE", `events/${id}`)}
+        onDecide={(id, decision) => save("PUT", `signups/${id}`, decision)}
         // FIX 1 (lock admin page): logging out locks /admin, and the check above goes to login
         onLogout={handleLogout}
-        onDecisionNotify={(notif) => setNotifications((prev) => [notif, ...prev])}
       />
     );
   }
@@ -647,7 +615,7 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
                               </span>
                             </div>
                             <span className="text-[11px] text-slate-600 shrink-0">
-                              {item.timeLabel}
+                              {formatTime(item.createdAt)}
                             </span>
                           </div>
                           <p className="mt-1 text-xs text-slate-700 leading-relaxed">
@@ -681,8 +649,8 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
 
                 <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
                   {[
-                    ["000", "My Sign-Ups"],
-                    ["000", "Upcoming Events"],
+                    [String(signUps.length).padStart(3, "0"), "My Sign-Ups"],
+                    [String(upcomingCount).padStart(3, "0"), "Upcoming Events"],
                     [String(unreadCount).padStart(3, "0"), "Unread Notifications"],
                   ].map(([count, label]) => (
                     <div
@@ -728,22 +696,56 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
                       <p className="text-sm text-slate-700 mt-1">{ev.location}</p>
                       <p className="text-xs text-slate-600 mt-2">{formatSlots(ev)}</p>
                     </div>
-                    <button
-                      type="button"
-                      className="mt-4 w-fit rounded bg-oso-accent px-4 py-1.5 text-xs font-semibold text-white hover:bg-oso-accent-dark transition duration-150 cursor-pointer"
-                    >
-                      Select Slot
-                    </button>
+                    {/* DATABASE: shows the request's status once this volunteer asked for a slot */}
+                    {requestStatus(ev) ? (
+                      <p className="mt-4 text-xs font-bold uppercase text-oso-accent-dark">
+                        {requestStatus(ev)}
+                      </p>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={requestingId !== null}
+                        onClick={() => handleSelectSlot(ev.id)}
+                        className="mt-4 w-fit rounded bg-oso-accent px-4 py-1.5 text-xs font-semibold text-white hover:bg-oso-accent-dark transition duration-150 cursor-pointer"
+                      >
+                        Select Slot
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
             )}
 
             {volunteerTab === "schedule" && (
-              <p className="mt-6 text-sm text-slate-600">
-                Your signed-up shifts and statuses (Pending, Approved, Rejected,
-                Cancelled) will load here once connected to MongoDB Atlas.
-              </p>
+              <div className="mt-6 max-w-3xl space-y-3">
+                {signUps.length === 0 && !loadError && (
+                  <p className="text-sm text-slate-600">
+                    No sign-ups yet. Open Events and select a slot.
+                  </p>
+                )}
+                {signUps.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded border border-oso-primary/30 p-4 bg-white flex items-start justify-between gap-4"
+                  >
+                    <div>
+                      <h2 className="text-sm font-bold text-oso-primary">
+                        {item.event.title}
+                      </h2>
+                      <p className="mt-1 text-sm text-slate-700">{item.event.location}</p>
+                      <p className="mt-1 text-xs text-slate-600">{formatWhen(item.event)}</p>
+                      {item.rejectionReason && (
+                        <p className="mt-1 text-xs text-red-700">
+                          Reason: {item.rejectionReason}
+                        </p>
+                      )}
+                    </div>
+                    <span className="text-xs font-bold uppercase text-oso-accent-dark">
+                      {item.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
 
             {volunteerTab === "notifications" && (
@@ -765,6 +767,9 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
                 </div>
 
                 <div className="space-y-3">
+                  {notifications.length === 0 && !loadError && (
+                    <p className="text-sm text-slate-600">No notifications yet.</p>
+                  )}
                   {notifications.map((item) => (
                     <div
                       key={item.id}
@@ -791,7 +796,7 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
                             {item.message}
                           </p>
                           <p className="mt-1 text-xs text-slate-600">
-                            {item.timeLabel}
+                            {formatTime(item.createdAt)}
                           </p>
                         </div>
                       </div>

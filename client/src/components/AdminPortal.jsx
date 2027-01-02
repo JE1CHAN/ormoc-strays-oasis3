@@ -1,6 +1,6 @@
 import { useState } from "react";
 import LogoPlaceholder from "./LogoPlaceholder.jsx";
-import { formatSlots } from "../formatSlots";
+import { formatSlots, formatWhen } from "../formatSlots";
 
 function NavIcon({ name, active = false }) {
   const stroke = active ? "stroke-white" : "stroke-oso-primary";
@@ -82,32 +82,13 @@ export default function AdminPortal({
   events,
   volunteers,
   loadError,
+  signUps,
   onCreateEvent,
   onUpdateEvent,
   onDeleteEvent,
   onLogout,
-  onDecisionNotify,
+  onDecide,
 }) {
-  // Sample sign-ups for frontend preview
-  const [signUps, setSignUps] = useState([
-    {
-      id: "s1",
-      volunteerName: "Maria Clara",
-      eventTitle: "Ormoc Stray Feeding & Deworming",
-      slotLabel: "2026-12-21 • 08:00–11:00 AM",
-      status: "pending",
-      rejectionReason: "",
-    },
-    {
-      id: "s2",
-      volunteerName: "Diego Silang",
-      eventTitle: "Shelter Cleanup & Bathing Day",
-      slotLabel: "2026-12-23 • 01:00–04:00 PM",
-      status: "pending",
-      rejectionReason: "",
-    },
-  ]);
-
   const [rejectingId, setRejectingId] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
 
@@ -137,43 +118,14 @@ export default function AdminPortal({
   const pendingCount = signUps.filter((s) => s.status === "pending").length;
   const upcomingCount = events.filter((e) => e.status !== "cancelled").length;
 
-  const handleApproveSignUp = (signup) => {
-    setSignUps((prev) =>
-      prev.map((item) =>
-        item.id === signup.id
-          ? { ...item, status: "approved", rejectionReason: "" }
-          : item
-      )
-    );
-    onDecisionNotify?.({
-      id: `n-${Date.now()}`,
-      category: "approved",
-      title: "Sign-Up Approved",
-      message: `Your slot for ${signup.eventTitle} (${signup.slotLabel}) has been approved by Admin.`,
-      timeLabel: "Just now",
-      isRead: false,
-    });
-  };
-
-  const handleRejectSignUp = (signup) => {
-    const reason = rejectReason.trim() || "Slot is full or schedule conflict.";
-    setSignUps((prev) =>
-      prev.map((item) =>
-        item.id === signup.id
-          ? { ...item, status: "rejected", rejectionReason: reason }
-          : item
-      )
-    );
-    onDecisionNotify?.({
-      id: `n-${Date.now()}`,
-      category: "rejected",
-      title: "Sign-Up Rejected",
-      message: `Your request for ${signup.eventTitle} (${signup.slotLabel}) was rejected. Reason: ${reason}`,
-      timeLabel: "Just now",
-      isRead: false,
-    });
+  // DATABASE: saves the decision, and the server notifies the volunteer
+  const decide = async (id, decision) => {
+    setSaving(true);
+    const error = await onDecide(id, decision);
+    setSaving(false);
     setRejectingId(null);
     setRejectReason("");
+    if (error) window.alert(error);
   };
 
   const openCreateEvent = () => {
@@ -275,9 +227,9 @@ export default function AdminPortal({
     const matchesName =
       !q ||
       s.volunteerName.toLowerCase().includes(q) ||
-      s.eventTitle.toLowerCase().includes(q);
+      s.event.title.toLowerCase().includes(q);
     const matchesDate =
-      !scheduleDateFilter || s.slotLabel.includes(scheduleDateFilter);
+      !scheduleDateFilter || s.event.date === scheduleDateFilter;
     return matchesName && matchesDate;
   });
 
@@ -403,6 +355,9 @@ export default function AdminPortal({
                 Sign-Up Approval Queue
               </h3>
               <div className="space-y-4">
+                {signUps.length === 0 && !loadError && (
+                  <p className="text-base text-slate-600">No sign-up requests yet.</p>
+                )}
                 {signUps.map((req) => (
                   <div
                     key={req.id}
@@ -416,10 +371,10 @@ export default function AdminPortal({
                         </span>
                       </p>
                       <p className="text-base text-slate-800 font-medium mt-0.5">
-                        {req.eventTitle}
+                        {req.event.title}
                       </p>
                       <p className="text-sm text-slate-600 mt-0.5">
-                        {req.slotLabel}
+                        {formatWhen(req.event)}
                       </p>
                       {req.rejectionReason && (
                         <p className="text-sm text-red-700 mt-1">
@@ -441,7 +396,15 @@ export default function AdminPortal({
                             />
                             <button
                               type="button"
-                              onClick={() => handleRejectSignUp(req)}
+                              disabled={saving}
+                              onClick={() =>
+                                decide(req.id, {
+                                  status: "rejected",
+                                  rejectionReason:
+                                    rejectReason.trim() ||
+                                    "Slot is full or schedule conflict.",
+                                })
+                              }
                               className="rounded bg-red-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-red-800 cursor-pointer"
                             >
                               Confirm Reject
@@ -461,7 +424,8 @@ export default function AdminPortal({
                           <>
                             <button
                               type="button"
-                              onClick={() => handleApproveSignUp(req)}
+                              disabled={saving}
+                              onClick={() => decide(req.id, { status: "approved" })}
                               className="rounded bg-oso-accent px-4 py-2 text-sm font-bold text-white hover:bg-oso-accent-dark transition cursor-pointer"
                             >
                               Approve
@@ -562,6 +526,9 @@ export default function AdminPortal({
             </div>
 
             <div className="space-y-3">
+              {filteredScheduleSignUps.length === 0 && !loadError && (
+                <p className="text-base text-slate-600">No sign-ups found.</p>
+              )}
               {filteredScheduleSignUps.map((item) => (
                 <div
                   key={item.id}
@@ -569,10 +536,10 @@ export default function AdminPortal({
                 >
                   <div>
                     <h2 className="text-lg font-bold text-oso-primary">
-                      {item.volunteerName} — {item.eventTitle}
+                      {item.volunteerName} — {item.event.title}
                     </h2>
                     <p className="text-base text-slate-700 mt-0.5">
-                      {item.slotLabel}
+                      {formatWhen(item.event)}
                     </p>
                   </div>
                   <span className="text-sm font-bold uppercase text-oso-accent-dark">
