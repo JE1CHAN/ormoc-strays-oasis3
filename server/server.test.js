@@ -8,6 +8,7 @@ process.env.ADMIN_PASSWORD = "test-admin-pass";
 const { client, server } = await import("./server.js");
 await client.db().dropDatabase();
 await client.db().collection("volunteers").createIndex({ email: 1 }, { unique: true });
+await client.db().collection("signups").createIndex({ volunteerId: 1, eventId: 1 }, { unique: true });
 
 after(async () => {
   await client.db().dropDatabase();
@@ -96,10 +97,9 @@ test("only the admin can change events and see volunteers", async () => {
   const [saved] = await list();
   assert.deepEqual(saved, { id: saved.id, ...event, spotsTaken: 0 });
 
-  await client.db().collection("events").updateOne({}, { $set: { spotsTaken: 4 } });
   const path = `events/${saved.id}`;
   assert.equal((await send("PUT", path, { ...event, title: "New" }, admin)).status, 200);
-  assert.deepEqual(await list(), [{ ...saved, title: "New", spotsTaken: 4 }]);
+  assert.deepEqual(await list(), [{ ...saved, title: "New" }]);
   assert.equal((await send("PUT", "events/x", event, admin)).status, 404);
   assert.equal((await send("DELETE", path, undefined, admin)).status, 200);
   assert.deepEqual(await list(), []);
@@ -109,4 +109,68 @@ test("only the admin can change events and see volunteers", async () => {
     Object.keys(people[0]).sort(),
     ["_id", "contactNumber", "email", "firstName", "lastName"]
   );
+});
+
+test("slot requests: ask, approve, reject, full, cancelled", async () => {
+  const maria = { ...juan, firstName: "Maria", email: "maria@example.com" };
+  await post("register", maria);
+  const j = await logIn(juan.email, juan.password);
+  const m = await logIn(maria.email, maria.password);
+  const admin = await logIn("admin", "test-admin-pass");
+  const get = async (path, cookie) => (await send("GET", path, undefined, cookie)).json();
+  const event = {
+    title: "Bathing",
+    activityType: "Care",
+    location: "Ormoc",
+    date: "2030-01-05",
+    startTime: "08:00",
+    endTime: "11:00",
+    capacity: 1,
+    status: "published",
+  };
+  await send("POST", "events", { ...event, title: "Old", date: "2020-01-05" }, admin);
+  await send("POST", "events", event, admin);
+  const [old, { id }] = await get("events", j);
+  const ask = async (eventId, cookie) =>
+    (await send("POST", `events/${eventId}/signups`, undefined, cookie)).status;
+
+  assert.equal(await ask(id, admin), 403);
+  assert.equal(await ask("x", j), 404);
+  assert.equal(await ask(old.id, j), 409);
+  assert.equal(await ask(id, j), 201);
+  assert.equal(await ask(id, j), 409);
+  assert.equal(await ask(id, m), 201);
+
+  // Each volunteer sees only their own request
+  const [jRequest, ...others] = await get("signups", j);
+  assert.equal(others.length, 0);
+  assert.equal(jRequest.volunteerName, "Juan Luna");
+  assert.equal((await get("signups", admin)).length, 2);
+  const [mRequest] = await get("signups", m);
+
+  const decide = async (request, body, cookie = admin) =>
+    (await send("PUT", `signups/${request.id}`, body, cookie)).status;
+  assert.equal(await decide(jRequest, { status: "approved" }, j), 403);
+  assert.equal(await decide(jRequest, { status: "pending" }), 400);
+  assert.equal(await decide(jRequest, { status: "approved" }), 200);
+  assert.equal(await decide(jRequest, { status: "rejected" }), 409);
+  assert.equal(await decide(mRequest, { status: "approved" }), 409);
+  assert.equal(await decide(mRequest, { status: "rejected", rejectionReason: "Full" }), 200);
+  assert.equal((await get("events", j))[1].spotsTaken, 1);
+
+  const [news] = await get("notifications", m);
+  assert.match(news.message, /Bathing \(Jan 5, 2030\) was rejected. Reason: Full/);
+  // Someone else can't mark it as read
+  await send("POST", "notifications/read", { id: news.id }, j);
+  assert.equal((await get("notifications", m))[0].isRead, false);
+  await send("POST", "notifications/read", { id: news.id }, m);
+  const [read, ...rest] = await get("notifications", m);
+  assert.ok(read.isRead && rest.every((n) => !n.isRead));
+  await send("POST", "notifications/read", {}, m);
+  assert.ok((await get("notifications", m)).every((n) => n.isRead));
+
+  await send("DELETE", `events/${id}`, undefined, admin);
+  assert.equal((await get("notifications", j))[0].title, "Event Cancelled");
+  assert.notEqual((await get("notifications", m))[0].title, "Event Cancelled");
+  assert.deepEqual(await get("signups", admin), []);
 });

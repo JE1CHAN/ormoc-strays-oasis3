@@ -4,6 +4,8 @@ Everything is saved in MongoDB, in the `ormoc_strays_oasis` database:
 
 - `volunteers`: accounts from the sign-up page
 - `events`: events the admin creates
+- `signups`: slot requests, and if they were approved or rejected
+- `notifications`: messages for each volunteer
 - `sessions`: who is logged in, for up to 7 days
 
 ## One-time setup

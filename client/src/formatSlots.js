@@ -1,6 +1,5 @@
-// FIX 2 (edit event): builds the same text style as the starting events, like
-// "Dec 21, 2026 • 08:00–11:00 AM • 6 of 10 spots open"
-export function formatSlots({ date, startTime, endTime, capacity, spotsTaken }) {
+// "Dec 21, 2026 • 08:00–11:00 AM"
+export function formatWhen({ date, startTime, endTime }) {
   const day = new Date(`${date}T00:00`).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -12,6 +11,11 @@ export function formatSlots({ date, startTime, endTime, capacity, spotsTaken }) 
       .split(/\s/)
   );
   const from = start[1] === end[1] ? start[0] : start.join(" ");
-  const open = Math.max(0, capacity - spotsTaken);
-  return `${day} • ${from}–${end.join(" ")} • ${open} of ${capacity} spots open`;
+  return `${day} • ${from}–${end.join(" ")}`;
+}
+
+// "Dec 21, 2026 • 08:00–11:00 AM • 6 of 10 spots open"
+export function formatSlots(event) {
+  const open = Math.max(0, event.capacity - event.spotsTaken);
+  return `${formatWhen(event)} • ${open} of ${event.capacity} spots open`;
 }
