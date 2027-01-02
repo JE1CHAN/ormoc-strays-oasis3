@@ -1,6 +1,6 @@
 import { useState } from "react";
 import LogoPlaceholder from "./LogoPlaceholder.jsx";
-import { post } from "../api";
+import { api } from "../api";
 
 export default function LoginView({
   onLoginSuccess,
@@ -19,31 +19,15 @@ export default function LoginView({
       return;
     }
 
-    const normalizedId = identifier.toLowerCase();
-    // Only the exact username "admin" is the admin account. Don't use includes("admin"):
-    // it blocks volunteers whose email contains "admin", like badmin@example.com.
-    const isAdminLogin = normalizedId === "admin";
-
-    if (isAdminLogin) {
-      if (password !== "admin123") {
-        // FIX 1 (lock admin page): the error no longer shows the admin password
-        setLoginError("Wrong username or password.");
-        return;
-      }
-      setLoginError("");
-      onLoginSuccess("admin");
-      return;
-    }
-
-    // DATABASE: only volunteers saved in MongoDB can log in
-    const account = await post("login", { email: normalizedId, password });
+    // DATABASE: the server checks the password, for the admin and for volunteers
+    const account = await api("POST", "login", { email: identifier, password });
     if (account.error) {
       setLoginError(account.error);
       return;
     }
 
     setLoginError("");
-    onLoginSuccess("volunteer", account);
+    onLoginSuccess(account);
   };
 
   return (

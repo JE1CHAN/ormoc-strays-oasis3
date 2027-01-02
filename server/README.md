@@ -1,7 +1,10 @@
 # Server and database
 
-Volunteer accounts are saved in MongoDB, in the `volunteers` collection of the
-`ormoc_strays_oasis` database.
+Everything is saved in MongoDB, in the `ormoc_strays_oasis` database:
+
+- `volunteers`: accounts from the sign-up page
+- `events`: events the admin creates
+- `sessions`: who is logged in, for up to 7 days
 
 ## One-time setup
 
@@ -9,6 +12,10 @@ Volunteer accounts are saved in MongoDB, in the `volunteers` collection of the
    and keep "Install MongoDB as a Service" checked. Compass only shows the
    data, it does not run the database.
 2. Run `npm install` in both the `server` and `client` folders.
+3. In the `server` folder, copy `.env.example` to a new file named `.env` and
+   type your admin password after `ADMIN_PASSWORD=`. Put it in quotes if it
+   has a `#` or a space. Each computer needs its own `.env`, because Git
+   ignores it.
 
 ## Every time
 
@@ -24,7 +31,7 @@ cd client
 npm run dev
 ```
 
-To see the accounts, open Compass and connect to `mongodb://127.0.0.1:27017`.
+To see the data, open Compass and connect to `mongodb://127.0.0.1:27017`.
 
-To use another database, such as MongoDB Atlas, set the `MONGODB_URI`
-environment variable. Don't put its password in the code.
+To use another database, such as MongoDB Atlas, add a
+`MONGODB_URI=` line to `.env`.
