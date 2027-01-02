@@ -1,5 +1,6 @@
 import { useState } from "react";
 import LogoPlaceholder from "./LogoPlaceholder.jsx";
+import { formatSlots } from "../formatSlots";
 
 function NavIcon({ name, active = false }) {
   const stroke = active ? "stroke-white" : "stroke-oso-primary";
@@ -75,59 +76,19 @@ function StatCardIcon({ type }) {
   }
 }
 
-// FIX 2 (edit event): builds the same text style as the starting events, like
-// "Dec 21, 2026 • 08:00–11:00 AM • 6 of 10 spots open"
-function formatSlots({ date, startTime, endTime, capacity, spotsTaken }) {
-  const day = new Date(`${date}T00:00`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-  const [start, end] = [startTime, endTime].map((time) =>
-    new Date(`${date}T${time}`)
-      .toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
-      .split(/\s/)
-  );
-  const from = start[1] === end[1] ? start[0] : start.join(" ");
-  const open = Math.max(0, capacity - spotsTaken);
-  return `${day} • ${from}–${end.join(" ")} • ${open} of ${capacity} spots open`;
-}
-
 export default function AdminPortal({
+  adminTab,
+  setAdminTab,
   events,
+  volunteers,
+  loadError,
   onCreateEvent,
   onUpdateEvent,
   onDeleteEvent,
   onLogout,
   onDecisionNotify,
 }) {
-  const [adminTab, setAdminTab] = useState("dashboard"); // "dashboard" | "volunteers" | "schedule" | "events"
-
-  // Sample volunteers & sign-ups for frontend preview
-  const [volunteers] = useState([
-    {
-      id: "v1",
-      name: "Juan Luna",
-      email: "juanluna123@mail.com",
-      contactNumber: "099412923487",
-      status: "Active",
-    },
-    {
-      id: "v2",
-      name: "Maria Clara",
-      email: "mariaclara@mail.com",
-      contactNumber: "09178884321",
-      status: "Active",
-    },
-    {
-      id: "v3",
-      name: "Diego Silang",
-      email: "diegosilang@mail.com",
-      contactNumber: "09285551920",
-      status: "Active",
-    },
-  ]);
-
+  // Sample sign-ups for frontend preview
   const [signUps, setSignUps] = useState([
     {
       id: "s1",
@@ -161,6 +122,7 @@ export default function AdminPortal({
   // FIX 3 (safer event actions): form error text, and the event waiting for delete confirmation
   const [eventError, setEventError] = useState("");
   const [deletingEventId, setDeletingEventId] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [eventForm, setEventForm] = useState({
     title: "",
     activityType: "Feeding & Care",
@@ -247,7 +209,7 @@ export default function AdminPortal({
     setShowEventForm(true);
   };
 
-  const handleSaveEvent = (e) => {
+  const handleSaveEvent = async (e) => {
   e.preventDefault();
   if (
     !eventForm.title.trim() ||
@@ -276,9 +238,6 @@ export default function AdminPortal({
   }
 
   const cap = Math.max(1, Number(eventForm.capacity) || 1);
-  // FIX 2 (edit event): keep the spots already taken when an event is edited
-  const spotsTaken =
-    events.find((ev) => ev.id === editingEventId)?.spotsTaken ?? 0;
   const payload = {
     title: eventForm.title.trim(),
     activityType: eventForm.activityType.trim(),
@@ -288,14 +247,18 @@ export default function AdminPortal({
     endTime: eventForm.endTime,
     capacity: cap,
     status: eventForm.status,
-    spotsTaken,
-    slots: formatSlots({ ...eventForm, capacity: cap, spotsTaken }),
   };
 
-  if (editingEventId !== null) {
-    onUpdateEvent(editingEventId, payload);
-  } else {
-    onCreateEvent(payload);
+  // DATABASE: keep the form open with a message if MongoDB didn't save the event
+  setSaving(true);
+  const error =
+    editingEventId !== null
+      ? await onUpdateEvent(editingEventId, payload)
+      : await onCreateEvent(payload);
+  setSaving(false);
+  if (error) {
+    setEventError(error);
+    return;
   }
   setShowEventForm(false);
   setEditingEventId(null);
@@ -304,7 +267,7 @@ export default function AdminPortal({
   const filteredVolunteers = volunteers.filter((v) => {
     const q = volunteerSearch.trim().toLowerCase();
     // FIX (volunteer search): match names only, not emails or phone numbers
-    return v.name.toLowerCase().includes(q);
+    return `${v.firstName} ${v.lastName}`.toLowerCase().includes(q);
   });
 
   const filteredScheduleSignUps = signUps.filter((s) => {
@@ -395,6 +358,12 @@ export default function AdminPortal({
             <NavIcon name="schedule" active={false} />
           </button>
         </div>
+
+        {loadError && (
+          <p role="alert" className="mt-4 text-base font-medium text-red-700">
+            {loadError}
+          </p>
+        )}
 
         {/* DASHBOARD + APPROVAL QUEUE */}
         {adminTab === "dashboard" && (
@@ -538,23 +507,23 @@ export default function AdminPortal({
             </div>
 
             <div className="space-y-3">
+              {filteredVolunteers.length === 0 && (
+                <p className="text-base text-slate-600">No volunteers found.</p>
+              )}
               {filteredVolunteers.map((v) => (
                 <div
-                  key={v.id}
+                  key={v._id}
                   className="rounded border border-oso-primary/30 p-5 bg-white flex flex-wrap items-center justify-between gap-4"
                 >
                   <div>
                     <h2 className="text-lg font-bold text-oso-primary">
-                      {v.name}
+                      {v.firstName} {v.lastName}
                     </h2>
                     <p className="text-base text-slate-700">{v.email}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-base font-semibold text-oso-primary">
                       {v.contactNumber}
-                    </p>
-                    <p className="text-sm font-medium text-slate-600">
-                      Status: {v.status}
                     </p>
                   </div>
                 </div>
@@ -807,6 +776,7 @@ export default function AdminPortal({
                       </button>
                       <button
                         type="submit"
+                        disabled={saving}
                         className="rounded bg-oso-accent px-6 py-2 text-sm font-bold text-white hover:bg-oso-accent-dark transition duration-150 cursor-pointer"
                       >
                         Save Event
@@ -818,6 +788,9 @@ export default function AdminPortal({
             )}
 
             <div className="space-y-4">
+              {events.length === 0 && !loadError && (
+                <p className="text-base text-slate-600">No events yet.</p>
+              )}
               {events.map((ev) => (
                 <div
                   key={ev.id}
@@ -830,7 +803,7 @@ export default function AdminPortal({
                     <p className="text-base text-slate-700 font-medium mt-1">
                       {ev.location}
                     </p>
-                    <p className="text-sm text-slate-600 mt-1">{ev.slots}</p>
+                    <p className="text-sm text-slate-600 mt-1">{formatSlots(ev)}</p>
                   </div>
                   <div className="flex gap-3">
                     {/* FIX 3 (safer event actions): Delete now asks for confirmation first */}
@@ -838,8 +811,9 @@ export default function AdminPortal({
                       <>
                         <button
                           type="button"
-                          onClick={() => {
-                            onDeleteEvent(ev.id);
+                          onClick={async () => {
+                            const error = await onDeleteEvent(ev.id);
+                            if (error) window.alert(error);
                             setDeletingEventId(null);
                           }}
                           className="rounded bg-red-700 px-5 py-2 text-base font-semibold text-white hover:bg-red-800 transition duration-150 cursor-pointer"

@@ -1,40 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import LogoPlaceholder from "./components/LogoPlaceholder.jsx";
 import LoginView from "./components/LoginView";
 import AdminPortal from "./components/AdminPortal";
-import { post } from "./api";
-
-const INITIAL_EVENTS = [
-  {
-    id: 1,
-    title: "Ormoc Stray Feeding & Deworming",
-    activityType: "Feeding & Care",
-    location: "Brgy. Cogon, Ormoc City",
-    status: "Published",
-    // FIX 2 (edit event): real values, so the edit form shows the right date and time
-    date: "2026-12-21",
-    startTime: "08:00",
-    endTime: "11:00",
-    capacity: 10,
-    spotsTaken: 4,
-    slots: "Dec 21, 2026 • 08:00–11:00 AM • 6 of 10 spots open",
-  },
-  {
-    id: 2,
-    title: "Shelter Cleanup & Bathing Day",
-    activityType: "Shelter Ops",
-    location: "OSO Sanctuary, Ormoc City",
-    status: "Published",
-    // FIX 2 (edit event): real values, so the edit form shows the right date and time
-    date: "2026-12-23",
-    startTime: "13:00",
-    endTime: "16:00",
-    capacity: 8,
-    spotsTaken: 2,
-    slots: "Dec 23, 2026 • 01:00–04:00 PM • 6 of 8 spots open",
-  },
-];
+import { api } from "./api";
+import { formatSlots } from "./formatSlots";
 
 const INITIAL_NOTIFICATIONS = [
   {
@@ -178,16 +148,41 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     password: "",
   });
   const [regStatus, setRegStatus] = useState({ type: "", text: "" });
-  const [currentVolunteer, setCurrentVolunteer] = useState(null);
-  // FIX 1 (lock admin page): remembers if the admin has logged in
-  const [isAdmin, setIsAdmin] = useState(false);
+  // DATABASE: who is logged in, { role, firstName }. It is undefined until the server
+  // answers, and null if nobody is logged in
+  const [user, setUser] = useState(undefined);
 
   // Notifications state
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
 
-  // Shared preview state
-  const [events, setEvents] = useState(INITIAL_EVENTS);
+  // DATABASE: loaded from MongoDB
+  const [events, setEvents] = useState([]);
+  const [volunteers, setVolunteers] = useState([]);
+  const [loadError, setLoadError] = useState("");
+  const role = user?.role;
+
+  // DATABASE: after a refresh, ask the server if this person is still logged in
+  useEffect(() => {
+    api("GET", "me").then((me) => setUser(me.role ? me : null));
+  }, []);
+
+  const loadEvents = async () => {
+    const list = await api("GET", "events");
+    setLoadError(list.error ?? "");
+    if (!list.error) setEvents(list);
+  };
+
+  // DATABASE: load the newest data after login and whenever another tab is opened
+  useEffect(() => {
+    if (!role) return;
+    loadEvents();
+    if (role === "admin") {
+      api("GET", "volunteers").then((list) => {
+        if (!list.error) setVolunteers(list);
+      });
+    }
+  }, [role, tab]);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
@@ -233,7 +228,7 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     }
 
     // DATABASE: the server saves the account in MongoDB and refuses a used email
-    const { error } = await post("register", regForm);
+    const { error } = await api("POST", "register", regForm);
     if (error) {
       setRegStatus({ type: "error", text: error });
       return;
@@ -249,38 +244,29 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     });
   };
 
-  // const handleLoginSuccess = (role, email) => {
-  //   if (role === "admin") {
-  //     setView("admin");
-  //     setAdminTab("dashboard");
-  //   } else {
-  //     const nameFromEmail = email.split("@")[0];
-  //     if (nameFromEmail && currentUserName === "Volunteer") {
-  //       setCurrentUserName(nameFromEmail);
-  //     }
-  //   }
-  // };
-
-  const handleLoginSuccess = (role, account) => {
-    // FIX 1 (lock admin page): only an admin login unlocks /admin
-    setIsAdmin(role === "admin");
-    if (role === "admin") {
-      navigate("/admin/dashboard");
-    } else {
-      setCurrentVolunteer(account);
-      navigate("/volunteer/dashboard");
+  const handleLogout = async () => {
+    const { error } = await api("POST", "logout");
+    if (error) {
+      window.alert(error);
+      return;
     }
+    setUser(null);
+    setEvents([]);
+    setVolunteers([]);
   };
 
-  const handleCreateEvent = (newEvent) => {
-    const nextId = Math.max(0, ...events.map((ev) => ev.id)) + 1;
-    setEvents((prev) => [...prev, { id: nextId, ...newEvent }]);
+  // DATABASE: these save to MongoDB, then load the list again. They return an error
+  // message if it failed
+  const handleCreateEvent = async (newEvent) => {
+    const { error } = await api("POST", "events", newEvent);
+    if (error) return error;
+    await loadEvents();
     setNotifications((prev) => [
       {
         id: `n-${Date.now()}`,
         category: "upcoming_event",
         title: "Upcoming Event Published",
-        message: `${newEvent.title} at ${newEvent.location} (${newEvent.slots}) is now open for slot sign-ups.`,
+        message: `${newEvent.title} at ${newEvent.location} (${formatSlots({ ...newEvent, spotsTaken: 0 })}) is now open for slot sign-ups.`,
         timeLabel: "Just now",
         isRead: false,
       },
@@ -288,34 +274,44 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
     ]);
   };
 
-  const handleUpdateEvent = (id, updatedFields) => {
-    setEvents((prev) =>
-      prev.map((ev) => (ev.id === id ? { ...ev, ...updatedFields } : ev))
-    );
+  const handleUpdateEvent = async (id, updatedFields) => {
+    const { error } = await api("PUT", `events/${id}`, updatedFields);
+    if (error) return error;
+    await loadEvents();
   };
 
-  const handleDeleteEvent = (id) => {
-    setEvents((prev) => prev.filter((ev) => ev.id !== id));
+  const handleDeleteEvent = async (id) => {
+    const { error } = await api("DELETE", `events/${id}`);
+    if (error) return error;
+    await loadEvents();
   };
-  
+
+  // Wait for the server's answer, so a refresh doesn't flash the login page
+  if (user === undefined) return null;
+
   if (!["login", "register", "volunteer", "admin"].includes(view)) {
   return <Navigate to="/login" replace />;
 }
 
   // Opening /volunteer directly must not skip the login
-  if (view === "volunteer" && !currentVolunteer) {
+  if (view === "volunteer" && role !== "volunteer") {
     return <Navigate to="/login" replace />;
   }
 
   // FIX 1 (lock admin page): opening /admin directly goes to the login page
-  if (view === "admin" && !isAdmin) {
+  if (view === "admin" && role !== "admin") {
     return <Navigate to="/login" replace />;
+  }
+
+  // Someone who is logged in goes straight to their own dashboard
+  if (view === "login" && role) {
+    return <Navigate to={`/${role}/dashboard`} replace />;
   }
 
   if (view === "login") {
     return (
       <LoginView
-        onLoginSuccess={handleLoginSuccess}
+        onLoginSuccess={setUser}
         onSwitchToRegister={() => {
           setRegStatus({ type: "", text: "" });
           setView("register");
@@ -327,12 +323,16 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
   if (view === "admin") {
     return (
       <AdminPortal
+        adminTab={adminTab}
+        setAdminTab={setAdminTab}
         events={events}
+        volunteers={volunteers}
+        loadError={loadError}
         onCreateEvent={handleCreateEvent}
         onUpdateEvent={handleUpdateEvent}
         onDeleteEvent={handleDeleteEvent}
         // FIX 1 (lock admin page): logging out locks /admin, and the check above goes to login
-        onLogout={() => setIsAdmin(false)}
+        onLogout={handleLogout}
         onDecisionNotify={(notif) => setNotifications((prev) => [notif, ...prev])}
       />
     );
@@ -566,8 +566,7 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
                 type="button"
                 onClick={() => {
                   setNotifPopoverOpen(false);
-                  setCurrentVolunteer(null);
-                  setView("login");
+                  handleLogout();
                 }}
                 className="w-full flex items-center gap-3 rounded px-3 py-2 text-sm font-medium text-oso-primary hover:bg-oso-primary/10 transition duration-150 cursor-pointer"
               >
@@ -674,7 +673,7 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
             {volunteerTab === "dashboard" && (
               <div>
                 <h2 className="mt-6 text-xl font-bold text-oso-primary">
-                  Hello, {currentVolunteer.firstName}!
+                  Hello, {user.firstName}!
                 </h2>
                 <p className="text-sm text-slate-600 mt-1">
                   Here&apos;s your volunteer overview today
@@ -702,6 +701,16 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
               </div>
             )}
 
+            {loadError && (
+              <p role="alert" className="mt-4 text-sm font-medium text-red-700">
+                {loadError}
+              </p>
+            )}
+
+            {volunteerTab === "events" && events.length === 0 && !loadError && (
+              <p className="mt-6 text-sm text-slate-600">No events yet.</p>
+            )}
+
             {volunteerTab === "events" && (
               <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
                 {events.map((ev) => (
@@ -717,7 +726,7 @@ const setVolunteerTab = (name) => navigate(`/volunteer/${name}`);
                         {ev.title}
                       </h2>
                       <p className="text-sm text-slate-700 mt-1">{ev.location}</p>
-                      <p className="text-xs text-slate-600 mt-2">{ev.slots}</p>
+                      <p className="text-xs text-slate-600 mt-2">{formatSlots(ev)}</p>
                     </div>
                     <button
                       type="button"
